@@ -1031,6 +1031,10 @@ function platformsText(platforms, whole = false) {
   return andList(parts);
 }
 
+function cardPythonName(python) {
+  return python.endsWith("t") ? `free-threaded Python ${python.slice(0, -1)}` : `Python ${python}`;
+}
+
 // The card for the result's NEWEST_PYTHON targets, or why there's none. One of:
 // - {kind: "unchecked", python}: the check didn't include that Python, so the page offers to add it.
 // - {kind: "none", python, note}: nothing that can be said for sure (unknowns only, a lock whose requires-python leaves
@@ -1047,8 +1051,8 @@ function platformsText(platforms, whole = false) {
 //   the whole dependency tree, not only its direct requirements (directOnly()).
 // `measure` (text, kind, size), as cardLayout() takes it, decides what fits on one line of the card: how many blockers
 // the first line names (3 at most), and whether a second line naming platforms fits. Without it, everything fits.
-export function pythonCard(result, repoName, fixes = null, measure = null, ranks = {}) {
-  const python = NEWEST_PYTHON;
+export function pythonCard(result, repoName, fixes = null, measure = null, ranks = {}, python = NEWEST_PYTHON) {
+  const name = cardPythonName(python);
   const targets = result.targets.filter((t) => t.python === python);
   if (!targets.length) return { kind: "unchecked", python };
   const none = (why) => ({ kind: "none", python, note: `No Python ${python} card: ${why}.` });
@@ -1062,7 +1066,7 @@ export function pythonCard(result, repoName, fixes = null, measure = null, ranks
   const platformOf = Object.fromEntries(counted.map((t) => [t.label, t.platform]));
   const fits = (text) => !measure || measure(text, "regular", CARD_SUB_SIZE) <= CARD.width - 2 * CARD.margin;
   const card = (kind, colour, headline, lines, extra) => ({
-    kind, python, repo: repoName, eyebrow: `Python ${python}`, colour, headline, emphasis: repoName, lines,
+    kind, python, repo: repoName, eyebrow: python.endsWith("t") ? `Free-threaded ${python}` : name, colour, headline, emphasis: repoName, lines,
     address: CARD_ADDRESS, platforms, checked: `Checked on ${platformsText(platforms)}`, ...extra,
   });
 
@@ -1105,14 +1109,14 @@ export function pythonCard(result, repoName, fixes = null, measure = null, ranks
       // when they're every platform the page knows.
       const [b] = blockers;
       const fix = b.rows.length === 1 ? fixes?.[fixKey(b.rows[0].row)] : null;
-      const none315 = fix && b.rows[0].labels.every((l) => !Object.hasOwn(fix.found || {}, l) && !(fix.loses || []).includes(l));
+      const noNewerWheel = fix && b.rows[0].labels.every((l) => !Object.hasOwn(fix.found || {}, l) && !(fix.loses || []).includes(l));
       const its = platforms.filter((p) => [...b.labels].some((l) => platformOf[l] === p));
       const text = its.length === PLATFORMS.length
         ? `It has no Python ${python} wheel yet`
         : `It has no Python ${python} wheel for ${platformsText(its, true)} yet`;
-      if (none315 && fits(text)) lines.push(text);
+      if (noNewerWheel && fits(text)) lines.push(text);
     }
-    return card("blocked", CARD_COLOURS.freethreaded, `${repoName} can't install from wheels on Python ${python}${where}`, lines,
+    return card("blocked", CARD_COLOURS.freethreaded, `${repoName} can't install from wheels on ${name}${where}`, lines,
       { blockers: blockers.map((b) => b.name), failing });
   }
 
@@ -1141,7 +1145,7 @@ export function pythonCard(result, repoName, fixes = null, measure = null, ranks
     return c && c.wheel > 0 && c.source + c.missing + c.unknown === 0;
   });
   if (!clean) return none(`not every Python ${python} target has a package with a wheel to count`);
-  return card("ready", CARD_COLOURS.linux_aarch64, `${repoName} installs from wheels on Python ${python}`,
+  return card("ready", CARD_COLOURS.linux_aarch64, `${repoName} installs from wheels on ${name}`,
     [`Every dependency has a wheel on ${platformsText(platforms)}`], { blockers: [], failing: [] });
 }
 
@@ -1159,7 +1163,7 @@ export function postText(card, room, length = codePoints) {
   const tail = " Check yours:";
   const say = [];
   if (card.kind === "ready") {
-    const lead = `${card.repo} installs from wheels on Python ${card.python} on`;
+    const lead = `${card.headline} on`;
     say.push(`${lead} ${platformsText(card.platforms)}.`, `${lead} ${platformsText(card.platforms, true)}.`);
     if (card.platforms.length > 1) say.push(`${lead} ${card.platforms.length} platforms.`);
   } else {
@@ -1168,7 +1172,7 @@ export function postText(card, room, length = codePoints) {
     for (let most = Math.min(CARD_NAMES, n); most > 0; most--) say.push(`${lead}: blocked by ${someNames(card.blockers, most)}.`);
     say.push(`${lead}: blocked by ${n} ${n === 1 ? "package" : "packages"}.`, `${lead}.`);
   }
-  say.push(`Can it install from wheels on Python ${card.python}?`);
+  say.push(`Can it install from wheels on ${cardPythonName(card.python)}?`);
   return say.map((text) => `${text}${tail}`).find((text) => length(text) <= room) ?? null;
 }
 
@@ -1191,7 +1195,7 @@ export function postTexts(card, urls) {
   const x = { text: postText(card, X_LIMIT - 1 - X_LINK, xLength), url: urls[0] };
   const same = postText(card, BLUESKY_LIMIT - 1 - codePoints(urls[0]));
   if (same) return { x, bluesky: { text: same, url: urls[0] } };
-  const question = `Can it install from wheels on Python ${card.python}? Check yours:`;
+  const question = `Can it install from wheels on ${cardPythonName(card.python)}? Check yours:`;
   const url = urls.slice(1).find((u) => codePoints(question) + 1 + codePoints(u) <= BLUESKY_LIMIT) ?? CHECK_URL;
   return { x, bluesky: { text: question, url } };
 }

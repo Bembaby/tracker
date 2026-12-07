@@ -796,7 +796,20 @@ function renderShareCard() {
   const repoName = `${state.repo.owner}/${state.repo.name}`;
   // PyPI download ranks from the tracker's package files loadLab() already fetched (none for a private index's names).
   const ranks = Object.fromEntries(Object.entries(state.lab || {}).filter(([, p]) => Number.isInteger(p.rank)).map(([n, p]) => [n, p.rank]));
-  const card = pythonCard(r, repoName, state.fixes, cardMeasure, ranks);
+  const checked = sortPythons(r.targets.map((t) => t.python));
+  const threaded = checked.filter((v) => v.endsWith("t")).at(-1);
+  const both = threaded && checked.includes(NEWEST_PYTHON);
+  const python = threaded && (!checked.includes(NEWEST_PYTHON) || state.threadedCard) ? threaded : NEWEST_PYTHON;
+  const toggle = $("card-switch");
+  toggle.hidden = !both;
+  if (both) {
+    toggle.textContent = python === threaded ? `Show Python ${NEWEST_PYTHON} card` : `Show free-threaded ${threaded} card`;
+    toggle.onclick = () => {
+      state.threadedCard = python !== threaded;
+      renderShareCard();
+    };
+  }
+  const card = pythonCard(r, repoName, state.fixes, cardMeasure, ranks, python);
   const drawn = card.kind === "blocked" || card.kind === "ready";
   $("py-card").hidden = false;
   $("py-card-title").textContent = `On Python ${card.python}`;
