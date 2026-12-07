@@ -2261,14 +2261,14 @@ function shareCardPage({ result, fixes = null, clipboard = true, canShare = null
   const URL = { createObjectURL: () => "blob:card", revokeObjectURL: () => {} };
   const page = new Function(
     "$", "state", "drawCard", "navigator", "ClipboardItem", "URL", "status", "runCheck", "sortPythons", "NEWEST_PYTHON",
-    "pythonCard", "cardAlt", "cardFilename", "postTexts", "postLinks", "shareUrls", "setTimeout", "cardMeasure", "autoPick",
+    "pythonCard", "cardAlt", "cardFilename", "postTexts", "postLinks", "shareUrls", "setTimeout", "cardMeasure", "autoPick", "cardPythonName",
     `let shareCard = null; let cardDownloadUrl = null;\n${canCopy}\n${render}\n${handlers.join("\n")}\nreturn renderShareCard;`,
   )(
     $, state, drawCard, navigator, ClipboardItem, URL, (text, error) => calls.push(["status", text, error]),
     () => calls.push(["runCheck", [...state.pythons]]), checkLogic.sortPythons, checkLogic.NEWEST_PYTHON, checkLogic.pythonCard,
     checkLogic.cardAlt, checkLogic.cardFilename, checkLogic.postTexts, checkLogic.postLinks, checkLogic.shareUrls, () => {},
     (text) => text.length * 18, // the canvas's measureText, stood in
-    checkLogic.autoPick,
+    checkLogic.autoPick, checkLogic.cardPythonName,
   );
   return { renderShareCard: page, $, state, calls, drawn };
 }
@@ -2288,16 +2288,45 @@ test("the free-threaded card uses its own targets and shares the selected verdic
   assert.equal(page.drawn.at(-1).kind, "ready");
   const toggle = page.$("card-switch");
   assert.equal(toggle.hidden, false);
+  assert.equal(toggle.textContent, "Show free-threaded Python 3.14 card");
   toggle.onclick();
   await Promise.resolve();
   const card = page.drawn.at(-1);
-  assert.equal(card.eyebrow.toUpperCase(), "FREE-THREADED 3.14T");
+  assert.equal(card.eyebrow.toUpperCase(), "FREE-THREADED PYTHON 3.14");
   assert.equal(card.headline, "o/r can't install from wheels on free-threaded Python 3.14 on Windows x64");
   assert.deepEqual(card.blockers, ["example"]);
+  assert.equal(page.$("py-card-title").textContent, "On free-threaded Python 3.14");
+  assert.equal(toggle.textContent, "Show Python 3.15 card");
   assert.match(page.$("card-download").download, /3\.14t\.png$/);
   assert.match(new URL(page.$("card-x").href).searchParams.get("text"), /free-threaded Python 3\.14/);
   toggle.onclick();
   assert.equal(page.drawn.at(-1).python, "3.15");
+  assert.equal(page.$("py-card-title").textContent, "On Python 3.15");
+});
+
+test("a check with 3.14 and 3.14t but not 3.15 still offers 3.15, and can switch to the 3.14t card", () => {
+  const page = shareCardPage({ result: cardBase(["3.14", "3.14t"]), pythons: ["3.14", "3.14t"] });
+  page.renderShareCard();
+  assert.equal(page.$("py-card-body").hidden, true);
+  assert.equal(page.$("card-check").hidden, false);
+  assert.equal(page.$("card-check").textContent, "Check it on Python 3.15");
+  assert.equal(page.drawn.length, 0);
+  const toggle = page.$("card-switch");
+  assert.equal(toggle.hidden, false);
+  assert.equal(toggle.textContent, "Show free-threaded Python 3.14 card");
+  toggle.onclick();
+  assert.equal(page.drawn.at(-1).headline, "o/r installs from wheels on free-threaded Python 3.14");
+  assert.equal(page.$("card-check").hidden, true);
+  toggle.onclick();
+  assert.equal(page.$("card-check").hidden, false);
+  page.$("card-check").onclick();
+  assert.deepEqual(page.calls.filter(([what]) => what === "runCheck"), [["runCheck", ["3.14", "3.14t", "3.15"]]]);
+});
+
+test("a new repo's card starts on the newest Python again, and the switch looks like the card's other buttons", () => {
+  const start = read("check.mjs").match(/^function start\(repo, query = null\) \{.*?^}$/ms)[0];
+  assert.match(start, /state\.threadedCard = false;/);
+  assert.match(read("index.html"), /<button type="button" class="action" id="card-switch" hidden><\/button>/);
 });
 
 test("a free-threaded-only result shares the newest checked t build and requires full coverage", () => {
